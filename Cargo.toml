@@ -1,0 +1,30 @@
+[workspace]
+resolver = "3"
+members = ["crates/rune-flow", "examples/basic"]
+
+[workspace.package]
+edition = "2024"
+license = "MIT"
+repository = "https://github.com/mohamedaminetebini/rune-flow"
+
+[workspace.dependencies]
+rune = { git = "https://github.com/anomalyco/rune", rev = "f867e3f6aa9c0ec9148e981f97207144d67ebf65" }
+rune-flow = { path = "crates/rune-flow" }
+
+# Cargo does not inherit a dependency's patches; keep these at the same rev as `rune`.
+[patch.crates-io]
+winit = { git = "https://github.com/anomalyco/rune", rev = "f867e3f6aa9c0ec9148e981f97207144d67ebf65" }
+sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "f867e3f6aa9c0ec9148e981f97207144d67ebf65" }
+parley_engine = { git = "https://github.com/anomalyco/rune", rev = "f867e3f6aa9c0ec9148e981f97207144d67ebf65" }
+wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "f867e3f6aa9c0ec9148e981f97207144d67ebf65" }
+naga = { git = "https://github.com/anomalyco/rune", rev = "f867e3f6aa9c0ec9148e981f97207144d67ebf65" }
+accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "f867e3f6aa9c0ec9148e981f97207144d67ebf65" }
+accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "f867e3f6aa9c0ec9148e981f97207144d67ebf65" }
+accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "f867e3f6aa9c0ec9148e981f97207144d67ebf65" }
+accesskit_unix = { git = "https://github.com/anomalyco/rune", rev = "f867e3f6aa9c0ec9148e981f97207144d67ebf65" }
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false

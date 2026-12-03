@@ -1,0 +1,15 @@
+[package]
+name = "rune-flow"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Node-based editor for the Rune UI framework"
+keywords = ["rune", "gui", "node-editor", "flow", "graph"]
+categories = ["gui"]
+readme = "../../README.md"
+# Rune is a Git dependency, which crates.io does not accept.
+publish = false
+
+[dependencies]
+rune = { workspace = true }

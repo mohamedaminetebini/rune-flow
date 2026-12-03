@@ -1,0 +1,9 @@
+[package]
+name = "basic"
+version = "0.0.1"
+edition.workspace = true
+publish = false
+
+[dependencies]
+rune = { workspace = true }
+rune-flow = { workspace = true }

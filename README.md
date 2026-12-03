@@ -12,6 +12,8 @@ did; you decide what changes.
 - Pull a connection from a node's dot, with rules such as "no loops" or "strict tree"
 - Click, Shift-click or box-select; delete with the keyboard
 - Curved edges with labels, arrowheads and dashes
+- Named input and output ports on nodes
+- Save and load with `serde` (optional feature)
 - Your own element inside each node
 - Dot, line, cross, solid or custom backgrounds; dark, light or custom themes
 - Zoom buttons and a minimap
@@ -123,6 +125,32 @@ flow(&state.nodes, &state.edges, state.viewport)
 ```
 
 The node keeps its `size`. Buttons inside it take their own clicks.
+
+### Ports
+
+Without ports, edges attach to the middle of any side. Give a node ports to name the places:
+
+```rust,ignore
+let check = Node::new("check", [90.0, 380.0], "Check")
+    .size(180.0, 76.0)
+    .port(Port::input("in"))
+    .port(Port::output("pass").label("pass"))
+    .port(Port::output("fail").label("fail"));
+let edge = Edge::new("check-deploy", "check", "deploy").source_port("pass");
+```
+
+Connections are pulled from outputs and land on inputs. A node with ports and no input takes
+none. Make the node large enough for its ports and labels.
+
+### Saving and loading
+
+Turn on the `serde` feature to serialize `Node`, `Edge`, `Port` and `Viewport`:
+
+```toml
+rune-flow = { git = "https://github.com/mohamedaminetebini/rune-flow", features = ["serde"] }
+```
+
+Selection, hovering and other things the user is in the middle of are not saved.
 
 ## Controls
 

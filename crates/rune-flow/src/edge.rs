@@ -11,6 +11,7 @@ const MIN_BEND: f32 = 40.0;
 
 /// A side of a node, where an edge can attach.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Side {
     /// The middle of the top edge.
     Top,
@@ -58,9 +59,25 @@ impl Side {
     }
 }
 
+#[cfg(feature = "serde")]
+fn right() -> Side {
+    Side::Right
+}
+
+#[cfg(feature = "serde")]
+fn left() -> Side {
+    Side::Left
+}
+
+#[cfg(feature = "serde")]
+fn yes() -> bool {
+    true
+}
+
 /// A connection from a parent node (`source`) to a child node (`target`). The parent shows a
 /// dot where the edge leaves it.
 #[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Edge {
     /// Unique among the canvas's edges.
     pub id: String,
@@ -69,16 +86,28 @@ pub struct Edge {
     /// The `id` of the child node.
     pub target: String,
     /// The parent's side the edge leaves from.
+    #[cfg_attr(feature = "serde", serde(default = "right"))]
     pub source_side: Side,
     /// The child's side the edge arrives at.
+    #[cfg_attr(feature = "serde", serde(default = "left"))]
     pub target_side: Side,
+    /// The parent's output port; it overrides `source_side`.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub source_port: Option<String>,
+    /// The child's input port; it overrides `target_side`.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub target_port: Option<String>,
     /// Text shown at the middle of the edge; empty for none.
+    #[cfg_attr(feature = "serde", serde(default))]
     pub label: String,
     /// Whether an arrowhead points into the child.
+    #[cfg_attr(feature = "serde", serde(default = "yes"))]
     pub arrow: bool,
     /// Whether the line is dashed, for a link that is not a step of the flow.
+    #[cfg_attr(feature = "serde", serde(default))]
     pub dashed: bool,
     /// Whether the user has selected the edge. Set by [`FlowChange::apply`](crate::FlowChange).
+    #[cfg_attr(feature = "serde", serde(skip))]
     pub selected: bool,
 }
 
@@ -95,6 +124,8 @@ impl Edge {
             target: target.into(),
             source_side: Side::Right,
             target_side: Side::Left,
+            source_port: None,
+            target_port: None,
             label: String::new(),
             arrow: true,
             dashed: false,
@@ -127,22 +158,25 @@ impl Edge {
         self
     }
 
+    /// Joins an output port of the parent.
+    pub fn source_port(mut self, port: impl Into<String>) -> Self {
+        self.source_port = Some(port.into());
+        self
+    }
+
+    /// Joins an input port of the child.
+    pub fn target_port(mut self, port: impl Into<String>) -> Self {
+        self.target_port = Some(port.into());
+        self
+    }
+
     /// The cubic Bézier `[start, control, control, end]`, or `None` if either node is gone.
     fn curve(&self, nodes: &[Node]) -> Option<[[f32; 2]; 4]> {
         let find = |id: &str| nodes.iter().find(|n| n.id == id);
         let (source, target) = (find(&self.source)?, find(&self.target)?);
-        let point = |node: &Node, side: Side| {
-            let [x, y] = side.anchor(node.size);
-            [node.position[0] + x, node.position[1] + y]
-        };
-        let start = point(source, self.source_side);
-        let end = point(target, self.target_side);
-        Some([
-            start,
-            self.source_side.control(start, end),
-            self.target_side.control(end, start),
-            end,
-        ])
+        let (leaves, start) = source.attach(self.source_port.as_deref(), self.source_side);
+        let (arrives, end) = target.attach(self.target_port.as_deref(), self.target_side);
+        Some([start, leaves.control(start, end), arrives.control(end, start), end])
     }
 }
 
@@ -271,9 +305,9 @@ pub(crate) fn curves(edges: &[Edge], nodes: &[Node]) -> Vec<Curve> {
 
 /// The line following the pointer while the user pulls a connection from `node`.
 fn pending(node: &Node) -> Option<[[f32; 2]; 4]> {
-    let (side, end) = node.connecting?;
-    let [x, y] = side.anchor(node.size);
-    let start = [node.position[0] + x, node.position[1] + y];
+    let pull = node.connecting.as_ref()?;
+    let (side, start) = node.attach(pull.port.as_deref(), pull.side);
+    let end = pull.to;
     Some([start, side.control(start, end), side.opposite().control(end, start), end])
 }
 

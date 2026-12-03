@@ -13,3 +13,10 @@ publish = false
 
 [dependencies]
 rune = { workspace = true }
+serde = { workspace = true, optional = true }
+
+[features]
+serde = ["dep:serde"]
+
+[dev-dependencies]
+serde_json = { workspace = true }

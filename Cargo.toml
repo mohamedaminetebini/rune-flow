@@ -10,6 +10,8 @@ repository = "https://github.com/mohamedaminetebini/rune-flow"
 [workspace.dependencies]
 rune = { git = "https://github.com/anomalyco/rune", rev = "f867e3f6aa9c0ec9148e981f97207144d67ebf65" }
 rune-flow = { path = "crates/rune-flow" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 
 # Cargo does not inherit a dependency's patches; keep these at the same rev as `rune`.
 [patch.crates-io]

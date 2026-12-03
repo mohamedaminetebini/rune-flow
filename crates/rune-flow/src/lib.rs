@@ -8,6 +8,7 @@ mod controls;
 mod edge;
 mod minimap;
 mod node;
+mod port;
 mod rules;
 mod selection;
 mod theme;
@@ -18,7 +19,8 @@ use std::rc::Rc;
 pub use background::Background;
 pub use connect::Connection;
 pub use edge::{Edge, Side};
-pub use node::{Node, NodeChange};
+pub use node::{Node, NodeChange, Pull};
+pub use port::{Port, PortKind};
 pub use rules::Rules;
 use rune::{Cursor, Drag, El, Key, Phase, col, el};
 pub use selection::{Deletion, Selection};
@@ -275,7 +277,9 @@ fn build<S: 'static>(flow: Flow<'_>, on_change: OnChange<S>) -> El {
         .child(edge::layer(edges, nodes, viewport, [theme.edge, theme.selected], theme.edge_width))
         .children(labels)
         .children(nodes.iter().map(|node| {
-            let handles = if node.hovered || connecting {
+            let handles = if !node.ports.is_empty() {
+                Vec::new()
+            } else if node.hovered || connecting {
                 Side::ALL.to_vec()
             } else {
                 parent_sides(&node.id, nodes, edges)
@@ -813,5 +817,65 @@ mod tests {
         rt.pointer_up(50.0, 70.0);
         settle(&mut rt);
         assert_eq!(rt.state.nodes[0].position, [40.0, 60.0]);
+    }
+
+    /// "a" has two outputs on its right side; "b" has two inputs on its left.
+    fn ported() -> Runtime<State> {
+        let mut rt = runtime();
+        rt.update(|s, _| {
+            s.nodes = vec![
+                Node::new("a", [40.0, 60.0], "A")
+                    .size(100.0, 60.0)
+                    .port(Port::input("in"))
+                    .port(Port::output("pass"))
+                    .port(Port::output("fail")),
+                Node::new("b", [200.0, 160.0], "B")
+                    .size(100.0, 60.0)
+                    .port(Port::input("one"))
+                    .port(Port::input("two"))
+                    .port(Port::output("out")),
+            ];
+        });
+        settle(&mut rt);
+        rt
+    }
+
+    #[test]
+    fn ports_sharing_a_side_are_spaced_evenly_and_replace_the_side_dots() {
+        let mut rt = ported();
+        assert_eq!(rt.find("port-pass-a"), Some((140.0, 80.0)));
+        assert_eq!(rt.find("port-fail-a"), Some((140.0, 100.0)));
+        assert_eq!(rt.find("port-in-a"), Some((40.0, 90.0)));
+        rt.pointer_move(90.0, 90.0);
+        settle(&mut rt);
+        assert_eq!(rt.find("handle-Right-a"), None);
+    }
+
+    #[test]
+    fn dragging_from_an_output_joins_the_nearest_input() {
+        let mut rt = ported();
+        drag_from(&mut rt, (140.0, 100.0), (205.0, 200.0));
+        let expected = Edge::new("a-b", "a", "b").source_port("fail").target_port("two");
+        assert_eq!(rt.state.edges, [expected]);
+        drag_from(&mut rt, (140.0, 80.0), (205.0, 200.0));
+        drag_from(&mut rt, (140.0, 80.0), (205.0, 200.0));
+        assert_eq!(rt.state.edges.len(), 2);
+        assert_eq!(rt.state.edges[1].source_port.as_deref(), Some("pass"));
+    }
+
+    #[test]
+    fn an_input_pulls_nothing() {
+        let mut rt = ported();
+        drag_from(&mut rt, (40.0, 90.0), (250.0, 190.0));
+        assert!(rt.state.edges.is_empty());
+    }
+
+    #[test]
+    fn a_node_with_no_input_takes_no_connection() {
+        let mut rt = ported();
+        rt.update(|s, _| s.nodes[1].ports.retain(|p| p.kind == PortKind::Output));
+        settle(&mut rt);
+        drag_from(&mut rt, (140.0, 80.0), (250.0, 190.0));
+        assert!(rt.state.edges.is_empty());
     }
 }

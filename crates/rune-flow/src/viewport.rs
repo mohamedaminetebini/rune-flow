@@ -12,16 +12,20 @@ const FIT_PADDING: f32 = 40.0;
 /// Maps flow coordinates to the canvas: `screen = offset + zoom * flow`. Keep it in your
 /// app's state.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Viewport {
     /// Where the flow's origin is, in points from the canvas's top-left.
     pub offset: [f32; 2],
     /// The scale: 1 is actual size.
     pub zoom: f32,
     /// The canvas's width and height, once it has been laid out; zero before that.
+    #[cfg_attr(feature = "serde", serde(skip))]
     pub size: [f32; 2],
     /// The selection box being drawn, as two opposite corners in canvas points.
+    #[cfg_attr(feature = "serde", serde(skip))]
     pub selecting: Option<[[f32; 2]; 2]>,
     /// The offset when the user grabbed the empty canvas, while they hold it.
+    #[cfg_attr(feature = "serde", serde(skip))]
     grab: Option<[f32; 2]>,
 }
 

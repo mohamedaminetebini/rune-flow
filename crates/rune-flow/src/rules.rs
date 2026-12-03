@@ -69,6 +69,8 @@ mod tests {
             source_side: Side::Right,
             target: target.into(),
             target_side: Side::Left,
+            source_port: None,
+            target_port: None,
         }
     }
 

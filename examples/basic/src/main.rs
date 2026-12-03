@@ -4,7 +4,7 @@
 
 use rune::tok::type_;
 use rune::{AppSpec, Cx, El, col, text};
-use rune_flow::{Background, Edge, Node, Rules, Side, Theme, Viewport};
+use rune_flow::{Background, Edge, Node, Port, Pull, Rules, Side, Theme, Viewport};
 
 struct State {
     nodes: Vec<Node>,
@@ -21,11 +21,17 @@ impl Default for State {
                 Node::new("a", [580.0, 120.0], "Child A"),
                 Node::new("b", [580.0, 240.0], "Child B"),
                 Node::new("c", [370.0, 420.0], "Child C"),
+                Node::new("check", [90.0, 380.0], "Check")
+                    .size(180.0, 76.0)
+                    .port(Port::input("in"))
+                    .port(Port::output("pass").label("pass"))
+                    .port(Port::output("fail").label("fail")),
             ],
             edges: vec![
                 Edge::new("main-a", "main", "a").label("owns"),
                 Edge::new("main-b", "main", "b"),
                 Edge::new("main-c", "main", "c").sides(Side::Bottom, Side::Left),
+                Edge::new("check-c", "check", "c").source_port("pass"),
             ],
             viewport: Viewport::default(),
             theme: Theme::dark(),
@@ -73,7 +79,10 @@ fn main() {
                 s.nodes[2].selected = true;
             }),
             ("zoomed", |s| s.viewport = Viewport::new([-200.0, -150.0], 1.6)),
-            ("connecting", |s| s.nodes[3].connecting = Some((Side::Right, [640.0, 360.0]))),
+            ("connecting", |s| {
+                let pull = Pull { side: Side::Right, port: None, to: [640.0, 360.0] };
+                s.nodes[3].connecting = Some(pull);
+            }),
         ],
         ..AppSpec::new("rune-flow", (900.0, 600.0), State::default, view)
     });

@@ -3,10 +3,12 @@
 use std::rc::Rc;
 
 use rune::tok::type_;
-use rune::{Anim, Color, Cursor, Drag, El, Phase, Shadow, Spring, el, text};
+use rune::{Anim, Color, Cursor, Drag, El, Phase, Shadow, Spring, el, row, spacer, text};
 
 use crate::theme::HALO;
-use crate::{CLICK_SLOP, Connection, FlowChange, OnChange, Selection, Side, Theme, Viewport};
+use crate::{
+    CLICK_SLOP, Connection, FlowChange, OnChange, Port, PortKind, Selection, Side, Theme, Viewport,
+};
 
 /// Diameter of a handle, in flow points.
 const HANDLE: f32 = 9.0;
@@ -17,27 +19,60 @@ fn flat(x: f32, y: f32, spread: f32, color: Color) -> Shadow {
     Shadow { x, y, blur: 0.0, spread, color, inset: false }
 }
 
+/// Room for a port's label, in flow points; longer text is cut off.
+const PORT_LABEL: [f32; 2] = [64.0, 16.0];
+
+/// A connection being pulled from a node.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Pull {
+    /// The side it leaves from.
+    pub side: Side,
+    /// The output port it leaves from, if the node has ports.
+    pub port: Option<String>,
+    /// Where the pointer is, in flow coordinates.
+    pub to: [f32; 2],
+}
+
+#[cfg(feature = "serde")]
+fn default_size() -> [f32; 2] {
+    SIZE
+}
+
+/// The size of a node unless you say otherwise.
+const SIZE: [f32; 2] = [160.0, 44.0];
+
 /// One box on the canvas.
 #[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Node {
     /// Unique among the canvas's nodes; Rune uses it to follow a node between frames.
     pub id: String,
     /// Top-left corner, in flow coordinates (see [`Viewport`]).
     pub position: [f32; 2],
     /// Width and height in points.
+    #[cfg_attr(feature = "serde", serde(default = "default_size"))]
     pub size: [f32; 2],
     /// Shown in the node unless you draw your own content, and read out to assistive technology.
+    #[cfg_attr(feature = "serde", serde(default))]
     pub label: String,
     /// Your own tag for what sort of node this is, to choose its content by.
+    #[cfg_attr(feature = "serde", serde(default))]
     pub kind: String,
+    /// Named places where edges attach. With none, edges attach to the middle of any side.
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub ports: Vec<Port>,
     /// Whether the user has selected the node. Set by [`FlowChange::apply`].
+    #[cfg_attr(feature = "serde", serde(skip))]
     pub selected: bool,
     /// Whether the user is holding the node. Set by [`NodeChange::apply`].
+    #[cfg_attr(feature = "serde", serde(skip))]
     pub dragging: bool,
     /// Whether the pointer is over the node. Set by [`NodeChange::apply`].
+    #[cfg_attr(feature = "serde", serde(skip))]
     pub hovered: bool,
-    /// While the user pulls a connection from this node: the side, and where the pointer is.
-    pub connecting: Option<(Side, [f32; 2])>,
+    /// While the user pulls a connection from this node: where from, and where to.
+    #[cfg_attr(feature = "serde", serde(skip))]
+    pub connecting: Option<Pull>,
 }
 
 /// Something the user did to a node. The canvas never edits your nodes; apply these yourself.
@@ -68,8 +103,8 @@ pub enum NodeChange {
     Connecting {
         /// The node being pulled from.
         id: String,
-        /// The side, and where the pointer is in flow coordinates.
-        from: Option<(Side, [f32; 2])>,
+        /// Where it is pulled from, and where the pointer is.
+        pull: Option<Pull>,
     },
 }
 
@@ -83,11 +118,11 @@ impl NodeChange {
         let Some(node) = nodes.iter_mut().find(|n| &n.id == id) else {
             return;
         };
-        match *self {
+        match self.clone() {
             NodeChange::Moved { position, .. } => node.position = position,
             NodeChange::Dragging { dragging, .. } => node.dragging = dragging,
             NodeChange::Hovered { hovered, .. } => node.hovered = hovered,
-            NodeChange::Connecting { from, .. } => node.connecting = from,
+            NodeChange::Connecting { pull, .. } => node.connecting = pull,
         }
     }
 }
@@ -98,9 +133,10 @@ impl Node {
         Node {
             id: id.into(),
             position,
-            size: [160.0, 44.0],
+            size: SIZE,
             label: label.into(),
             kind: String::new(),
+            ports: Vec::new(),
             selected: false,
             dragging: false,
             hovered: false,
@@ -118,6 +154,35 @@ impl Node {
     pub fn kind(mut self, kind: impl Into<String>) -> Self {
         self.kind = kind.into();
         self
+    }
+
+    /// Adds a port.
+    pub fn port(mut self, port: Port) -> Self {
+        self.ports.push(port);
+        self
+    }
+
+    /// Where a port is, from the node's top-left, and the side it is on.
+    fn place(&self, port: &Port) -> (Side, [f32; 2]) {
+        let sharing = || self.ports.iter().filter(|p| p.side == port.side);
+        let index = sharing().position(|p| p.id == port.id).unwrap_or(0);
+        let along = (index + 1) as f32 / (sharing().count() + 1) as f32;
+        let [width, height] = self.size;
+        let [x, y] = port.side.anchor(self.size);
+        let point = match port.side {
+            Side::Top | Side::Bottom => [width * along, y],
+            Side::Left | Side::Right => [x, height * along],
+        };
+        (port.side, point)
+    }
+
+    /// Where an edge attaches, in flow coordinates, and which way it leaves: the named port
+    /// if the node has it, otherwise the middle of `side`.
+    pub(crate) fn attach(&self, port: Option<&str>, side: Side) -> (Side, [f32; 2]) {
+        let (side, [x, y]) = port
+            .and_then(|id| self.ports.iter().find(|p| p.id == id))
+            .map_or_else(|| (side, side.anchor(self.size)), |port| self.place(port));
+        (side, [self.position[0] + x, self.position[1] + y])
     }
 
     pub(crate) fn to_el<S: 'static>(
@@ -201,11 +266,18 @@ impl Node {
                 }
             })
             .child(content)
-            .children(
-                handles
-                    .iter()
-                    .map(|&side| self.handle(side, theme, nodes.clone(), handle_change.clone())),
-            )
+            .children(self.ports.iter().filter_map(|port| self.port_label(port, theme)))
+            .children(handles.iter().map(|&side| {
+                let at = side.anchor(self.size);
+                let key = format!("handle-{side:?}-{}", self.id);
+                self.handle(key, at, Some((side, None)), theme, &nodes, &handle_change)
+            }))
+            .children(self.ports.iter().map(|port| {
+                let (side, at) = self.place(port);
+                let key = format!("port-{}-{}", port.id, self.id);
+                let pulls = (port.kind == PortKind::Output).then(|| (side, Some(port.id.clone())));
+                self.handle(key, at, pulls, theme, &nodes, &handle_change)
+            }))
             .on_hover_change(move |state: &mut S, hovered, _| {
                 let id = hover_id.clone();
                 let change = NodeChange::Hovered { id, hovered };
@@ -213,40 +285,64 @@ impl Node {
             })
     }
 
-    /// A dot centred on the middle of one side. Dragging from it pulls a connection.
+    /// A port's text, just inside the node.
+    fn port_label(&self, port: &Port, theme: Theme) -> Option<El> {
+        if port.label.is_empty() {
+            return None;
+        }
+        let (side, [x, y]) = self.place(port);
+        let [width, height] = PORT_LABEL;
+        let inset = GRIP / 2.0;
+        let [left, top] = match side {
+            Side::Left => [x + inset, y - height / 2.0],
+            Side::Right => [x - inset - width, y - height / 2.0],
+            Side::Top => [x - width / 2.0, y + inset / 2.0],
+            Side::Bottom => [x - width / 2.0, y - inset / 2.0 - height],
+        };
+        let name =
+            text(port.label.clone()).font(type_::LABEL).color(theme.text.alpha(0.65)).truncate();
+        let line = row().absolute(left, top).size(width, height).items_center();
+        Some(match side {
+            Side::Left => line.child(name),
+            Side::Right => line.child(spacer()).child(name),
+            Side::Top | Side::Bottom => line.center().child(name),
+        })
+    }
+
+    /// A dot centred at `at`, from the node's top-left. With `pulls` (the side and port),
+    /// dragging from it pulls a connection.
     fn handle<S: 'static>(
         &self,
-        side: Side,
+        key: String,
+        at: [f32; 2],
+        pulls: Option<(Side, Option<String>)>,
         theme: Theme,
-        nodes: Rc<[Node]>,
-        on_change: OnChange<S>,
+        nodes: &Rc<[Node]>,
+        on_change: &OnChange<S>,
     ) -> El {
-        let id = self.id.clone();
-        let [x, y] = side.anchor(self.size);
-        let [left, top] = [x - GRIP / 2.0, y - GRIP / 2.0];
+        let [left, top] = [at[0] - GRIP / 2.0, at[1] - GRIP / 2.0];
         let corner = [self.position[0] + left, self.position[1] + top];
         let dot = el()
             .size(HANDLE, HANDLE)
             .radius(HANDLE / 2.0)
             .fill(theme.handle)
             .border(1.0, theme.handle_ring);
-        el().key(format!("handle-{side:?}-{}", self.id))
-            .absolute(left, top)
-            .size(GRIP, GRIP)
-            .center()
-            .cursor(Cursor::Crosshair)
-            .on_drag(move |state: &mut S, drag: &mut Drag, _| {
-                let at = [corner[0] + drag.x, corner[1] + drag.y];
-                let from = (drag.phase != Phase::Up).then_some((side, at));
-                let change = NodeChange::Connecting { id: id.clone(), from };
-                on_change(state, FlowChange::Node(change));
-                if drag.phase == Phase::Up
-                    && !drag.cancelled()
-                    && let Some(connection) = Connection::at(&id, side, at, &nodes)
-                {
-                    on_change(state, FlowChange::Connect(connection));
-                }
-            })
-            .child(dot)
+        let grip = el().key(key).absolute(left, top).size(GRIP, GRIP).center().child(dot);
+        let Some((side, port)) = pulls else {
+            return grip;
+        };
+        let (id, nodes, on_change) = (self.id.clone(), nodes.clone(), on_change.clone());
+        grip.cursor(Cursor::Crosshair).on_drag(move |state: &mut S, drag: &mut Drag, _| {
+            let to = [corner[0] + drag.x, corner[1] + drag.y];
+            let pull = (drag.phase != Phase::Up).then(|| Pull { side, port: port.clone(), to });
+            let change = NodeChange::Connecting { id: id.clone(), pull };
+            on_change(state, FlowChange::Node(change));
+            if drag.phase == Phase::Up
+                && !drag.cancelled()
+                && let Some(connection) = Connection::at(&id, side, port.as_deref(), to, &nodes)
+            {
+                on_change(state, FlowChange::Connect(connection));
+            }
+        })
     }
 }

@@ -139,7 +139,6 @@ impl Viewport {
             }
             ViewportChange::Selecting { corners } => self.selecting = corners,
             ViewportChange::Fit { min, max } => {
-                // Nothing to centre in until the canvas has been laid out.
                 if self.size[0] <= 0.0 || self.size[1] <= 0.0 {
                     return;
                 }
@@ -147,7 +146,6 @@ impl Viewport {
                     let room = (self.size[i] - 2.0 * FIT_PADDING).max(1.0);
                     room / (max[i] - min[i]).max(1.0)
                 };
-                // A small flow is centred at its own size rather than blown up.
                 self.zoom = scale(0).min(scale(1)).clamp(MIN_ZOOM, 1.0);
                 self.offset =
                     [0, 1].map(|i| self.size[i] / 2.0 - (min[i] + max[i]) / 2.0 * self.zoom);
@@ -163,7 +161,6 @@ mod tests {
     #[test]
     fn zoom_keeps_the_point_under_the_pointer_still() {
         let mut v = Viewport::new([10.0, 20.0], 1.0);
-        // Flow point (90, 80) is drawn at (100, 100).
         v.apply(ViewportChange::Zoom { at: [100.0, 100.0], factor: 2.0 });
         assert_eq!(v.zoom, 2.0);
         assert_eq!(v.to_screen([90.0, 80.0]), [100.0, 100.0]);

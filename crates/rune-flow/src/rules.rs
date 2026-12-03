@@ -90,7 +90,6 @@ mod tests {
         let rules = Rules { loops: false, ..Rules::default() };
         assert!(!rules.allows(&connect("c", "a"), &chain()));
         assert!(!rules.allows(&connect("b", "a"), &chain()));
-        // A second parent is not a loop.
         assert!(rules.allows(&connect("a", "c"), &chain()));
     }
 

@@ -151,7 +151,6 @@ fn build<S: 'static>(flow: Flow<'_>, on_change: OnChange<S>) -> El {
     let minimap = (minimap && viewport.size[1] > 0.0)
         .then(|| minimap::minimap(nodes, viewport, theme, on_change.clone()))
         .flatten();
-    // What the nodes' dots report through: connections the rules forbid stop here.
     let checked: OnChange<S> = {
         let (on_change, edges) = (on_change.clone(), edges.to_vec());
         Rc::new(move |state, change| match &change {
@@ -159,13 +158,11 @@ fn build<S: 'static>(flow: Flow<'_>, on_change: OnChange<S>) -> El {
             _ => on_change(state, change),
         })
     };
-    // Drawn once the canvas has a size to place them in.
     let buttons = (controls && viewport.size[1] > 0.0)
         .then(|| controls::controls(nodes, viewport, theme, on_change.clone()));
     let resize = on_change.clone();
     let labels = edge::labels(edges, nodes, viewport, theme, on_change.clone());
     let (pan, scroll, zoom) = (on_change.clone(), on_change.clone(), on_change.clone());
-    // While a connection is being pulled, every node shows where it can be plugged.
     let connecting = nodes.iter().any(|n| n.connecting.is_some());
     let all: Rc<[Node]> = nodes.into();
     let curves = edge::curves(edges, nodes);
@@ -189,7 +186,6 @@ fn build<S: 'static>(flow: Flow<'_>, on_change: OnChange<S>) -> El {
         })
         .on_drag(move |state: &mut S, drag: &mut Drag, tx| {
             let mods = tx.mods();
-            // Shift draws a selection box instead of panning; `data` remembers it.
             if drag.phase == Phase::Down && mods.shift {
                 drag.data = 1.0;
             }
@@ -212,7 +208,6 @@ fn build<S: 'static>(flow: Flow<'_>, on_change: OnChange<S>) -> El {
                     pan(state, FlowChange::Select(selection));
                     return;
                 }
-                // A Shift-click that goes nowhere may still be on an edge.
                 if drag.phase == Phase::Up
                     && !drag.cancelled()
                     && let Some(id) = edge::hit(&curves, viewport, to)
@@ -231,11 +226,9 @@ fn build<S: 'static>(flow: Flow<'_>, on_change: OnChange<S>) -> El {
             let clicked =
                 drag.phase == Phase::Up && !drag.cancelled() && drag.dx.hypot(drag.dy) < CLICK_SLOP;
             if clicked {
-                // Edges are painted, not elements, so a click on one lands here.
                 let selection = match edge::hit(&curves, viewport, [drag.x, drag.y]) {
                     Some(id) if mods.cmd => Some(Selection::ToggleEdge(id.to_owned())),
                     Some(id) => Some(Selection::Edge(id.to_owned())),
-                    // Ctrl-clicking past everything keeps what was gathered.
                     None => (!mods.cmd).then_some(Selection::Nothing),
                 };
                 if let Some(selection) = selection {
@@ -248,7 +241,6 @@ fn build<S: 'static>(flow: Flow<'_>, on_change: OnChange<S>) -> El {
     col()
         .w_full()
         .h_full()
-        // Nodes panned past an edge must not draw over whatever sits beside the canvas.
         .clip_rounded(0.0)
         .on_layout(move |state: &mut S, [_, _, width, height]| {
             let size = [width, height];
@@ -257,7 +249,6 @@ fn build<S: 'static>(flow: Flow<'_>, on_change: OnChange<S>) -> El {
                 resize(state, FlowChange::Viewport(change));
             }
         })
-        // A click anywhere in the canvas focuses it, so it hears the keys.
         .focusable(true)
         .no_focus_ring()
         .on_key(move |state: &mut S, event, _| {
@@ -270,7 +261,6 @@ fn build<S: 'static>(flow: Flow<'_>, on_change: OnChange<S>) -> El {
             delete(state, FlowChange::Delete(deletion));
             true
         })
-        // On the container, so scrolling and pinching also work over a node.
         .on_wheel(move |state: &mut S, event, _| {
             let by = [event.dx, event.dy];
             scroll(state, FlowChange::Viewport(ViewportChange::Scroll { by }));
@@ -346,7 +336,6 @@ mod tests {
         assert_eq!(selected(&rt), ["a", "b"]);
         hold(&mut rt, Mods::default());
 
-        // Dragging one moves both by the same amount.
         drag_from(&mut rt, (90.0, 85.0), (110.0, 75.0));
         assert_eq!(rt.state.nodes[0].position, [60.0, 50.0]);
         assert_eq!(rt.state.nodes[1].position, [220.0, 150.0]);
@@ -419,7 +408,6 @@ mod tests {
         settle(&mut rt);
         rt.update(|s, _| s.viewport.offset = [900.0, 900.0]);
         settle(&mut rt);
-        // The only node is in the middle of the map, so clicking there centres it.
         let (x, y) = rt.find("flow-minimap").unwrap();
         click(&mut rt, x, y);
         assert_eq!(rt.find("node-a"), Some((200.0, 150.0)));
@@ -450,7 +438,6 @@ mod tests {
         };
         button(&mut rt, "flow-zoom-in");
         assert_eq!(rt.state.viewport.zoom, 1.2);
-        // About the middle of the canvas.
         let middle = rt.state.viewport.to_screen([200.0, 150.0]);
         assert!((middle[0] - 200.0).abs() < 0.01 && (middle[1] - 150.0).abs() < 0.01);
         button(&mut rt, "flow-zoom-out");
@@ -479,7 +466,6 @@ mod tests {
         let mut rt = pair();
         rt.update(|s, _| s.edges.push(Edge::new("e", "a", "b")));
         settle(&mut rt);
-        // Halfway along the curve from (140, 85) to (200, 185).
         click(&mut rt, 170.0, 135.0);
         assert!(rt.state.edges[0].selected);
         press(&mut rt, Key::Backspace);
@@ -492,10 +478,8 @@ mod tests {
         let mut rt = pair();
         rt.update(|s, _| s.edges.push(Edge::new("e", "a", "b").label("owns")));
         settle(&mut rt);
-        // The middle of the curve from (140, 85) to (200, 185).
         assert_eq!(rt.find("label-e"), Some((170.0, 135.0)));
         let (x, y) = rt.find("label-e").unwrap();
-        // Near the label's end, farther from the curve than a click on the line reaches.
         click(&mut rt, x + 15.0, y);
         assert!(rt.state.edges[0].selected);
     }
@@ -581,7 +565,6 @@ mod tests {
 
     #[test]
     fn a_node_is_drawn_at_its_position() {
-        // `find` gives an element's centre.
         assert_eq!(runtime().find("node-a"), Some((90.0, 85.0)));
     }
 
@@ -610,7 +593,6 @@ mod tests {
             if side != Side::Bottom {
                 assert_eq!(rt.find(&format!("handle-{side:?}-a")), None);
             }
-            // The child has no dot, and neither does an edge to a missing node.
             assert_eq!(rt.find(&format!("handle-{side:?}-b")), None);
         }
     }
@@ -618,7 +600,6 @@ mod tests {
     #[test]
     fn dragging_moves_the_node_with_the_pointer() {
         let mut rt = runtime();
-        // Grab off-centre, so a node that jumped to the pointer would fail.
         rt.pointer_down(50.0, 70.0);
         for step in 1..=10 {
             rt.pointer_move(50.0 + 10.0 * step as f32, 70.0 + 5.0 * step as f32);
@@ -644,7 +625,6 @@ mod tests {
     #[test]
     fn the_cursor_shows_the_node_can_be_dragged() {
         let mut rt = runtime();
-        // The empty canvas can be dragged too.
         rt.pointer_move(300.0, 250.0);
         assert_eq!(rt.cursor(), Cursor::Grab);
         rt.pointer_move(50.0, 70.0);
@@ -693,8 +673,6 @@ mod tests {
         for step in 1..=3 {
             rt.wheel_event(WheelEvent::new(0.0, 40.0).at(300.0, 250.0));
             rt.frame(1.0 / 60.0);
-            // Edges are repainted from the new offset at once; a node that eases there
-            // leaves its edges visibly detached.
             let now = at(&rt, "node-a");
             assert_eq!(now[1], before[1] + 40.0 * step as f32, "frame {step}");
         }
@@ -706,14 +684,12 @@ mod tests {
         rt.magnify_event(MagnifyEvent::new(1.0).at(40.0, 60.0));
         settle(&mut rt);
         assert_eq!(rt.state.viewport.zoom, 2.0);
-        // The node's top-left stayed under the pointer.
         assert_eq!(rt.state.viewport.to_screen([40.0, 60.0]), [40.0, 60.0]);
     }
 
     #[test]
     fn a_node_follows_the_pointer_when_zoomed() {
         let mut rt = runtime();
-        // Zoom about the origin: the node now covers (80, 120) to (280, 220).
         rt.magnify_event(MagnifyEvent::new(1.0).at(0.0, 0.0));
         settle(&mut rt);
         rt.pointer_down(250.0, 200.0);
@@ -763,7 +739,6 @@ mod tests {
         for side in Side::ALL {
             assert!(rt.find(&format!("handle-{side:?}-a")).is_some());
         }
-        // The half of a dot's grip outside the node still counts.
         rt.pointer_move(146.0, 85.0);
         settle(&mut rt);
         assert!(rt.find("handle-Right-a").is_some());
@@ -776,14 +751,12 @@ mod tests {
     #[test]
     fn dragging_a_dot_onto_a_node_plugs_it_in() {
         let mut rt = pair();
-        // From a's right dot to just inside b's left side.
         drag(&mut rt, (140.0, 85.0), (210.0, 185.0));
         let expected = Edge::new("a-b", "a", "b").sides(Side::Right, Side::Left);
         assert_eq!(rt.state.edges, [expected]);
         assert_eq!(rt.state.nodes[0].position, [40.0, 60.0]);
         assert!(rt.state.nodes.iter().all(|n| n.connecting.is_none()));
 
-        // Connecting the same pair again moves the edge instead of adding one.
         drag(&mut rt, (90.0, 110.0), (250.0, 165.0));
         let moved = Edge::new("a-b", "a", "b").sides(Side::Bottom, Side::Top);
         assert_eq!(rt.state.edges, [moved]);
@@ -809,7 +782,6 @@ mod tests {
         let env = Env { system_dark: true, scale: 1.0 };
         let mut rt = Runtime::new(state, no_loops, (400.0, 300.0), env);
         rt.frame(0.0);
-        // a → b would close a loop with b → a.
         drag(&mut rt, (140.0, 85.0), (210.0, 185.0));
         assert_eq!(rt.state.edges.len(), 1);
         assert!(rt.state.nodes.iter().all(|n| n.connecting.is_none()));
@@ -829,7 +801,6 @@ mod tests {
         let mut rt = pair();
         rt.magnify_event(MagnifyEvent::new(-0.5).at(0.0, 0.0));
         settle(&mut rt);
-        // At half size, a's right dot is at (70, 42.5) and b's left side at (100, 92.5).
         drag(&mut rt, (70.0, 42.5), (105.0, 92.5));
         assert_eq!(rt.state.edges.len(), 1);
         assert_eq!(rt.state.edges[0].target_side, Side::Left);

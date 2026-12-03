@@ -138,7 +138,6 @@ impl Node {
         let [left, top] = viewport.to_screen(self.position);
         let [width, height] = self.size;
         let selected = self.selected;
-        // The rest of the selection, which moves along with this node.
         let others: Vec<(String, [f32; 2])> = nodes
             .iter()
             .filter(|n| selected && n.selected && n.id != self.id)
@@ -159,13 +158,10 @@ impl Node {
             .size(width, height)
             .scale(viewport.zoom)
             .origin(0.0, 0.0)
-            // Zoom lands at once, in step with the position, edges and background.
             .scale_motion(Anim::INSTANT)
-            // So does a move: easing there would leave the painted edges behind.
             .motion(Spring::NONE)
             .center()
             .radius(theme.node_radius)
-            // Opaque, so the background pattern does not show through.
             .fill(theme.node)
             .border(
                 if self.selected {
@@ -175,10 +171,8 @@ impl Node {
                 },
                 if self.selected { theme.selected } else { theme.node_border },
             )
-            // An open hand over the node, a closed one while holding it.
             .cursor(if self.dragging { Cursor::Grabbing } else { Cursor::Grab })
             .on_drag(move |state: &mut S, drag: &mut Drag, tx| {
-                // `data` remembers a Shift or Ctrl press, which only toggles the selection.
                 if drag.phase == Phase::Down && (tx.mods().shift || tx.mods().cmd) {
                     drag.data = 1.0;
                     on_change(state, FlowChange::Select(Selection::ToggleNode(id.clone())));
@@ -187,20 +181,15 @@ impl Node {
                     return;
                 }
                 if drag.phase != Phase::Move {
-                    // `Up` also arrives when the gesture is cancelled.
                     let dragging = drag.phase == Phase::Down;
                     let change = NodeChange::Dragging { id: id.clone(), dragging };
                     on_change(state, FlowChange::Node(change));
-                    // Pressing a selected node keeps the group, so it can be dragged; a
-                    // click that goes nowhere narrows the selection to this node.
                     let clicked = !dragging && drag.dx.hypot(drag.dy) < CLICK_SLOP;
                     if (dragging && !selected) || (clicked && !drag.cancelled()) {
                         on_change(state, FlowChange::Select(Selection::Node(id.clone())));
                     }
                     return;
                 }
-                // The pointer is measured from the node as drawn, so this keeps the
-                // grabbed point under the pointer.
                 let by = [drag.x - drag.start_x, drag.y - drag.start_y];
                 if by != [0.0, 0.0] {
                     let moved = std::iter::once((&id, [x, y]));
@@ -212,7 +201,6 @@ impl Node {
                 }
             })
             .child(content)
-            // A dot on each side where children are plugged in; the rest only on request.
             .children(
                 handles
                     .iter()

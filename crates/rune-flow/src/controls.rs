@@ -18,11 +18,9 @@ pub(crate) fn controls<S: 'static>(
 ) -> El {
     let center = [viewport.size[0] / 2.0, viewport.size[1] / 2.0];
     let zoom = |factor| Some(ViewportChange::Zoom { at: center, factor });
-    // Icons are drawn, so they don't depend on a font having the symbols.
     let line = |shape: Shape, a, b| shape.line(a, b, 1.5, LineCap::Round, theme.text);
     let minus = line(Shape::new(), [8.0, 14.0], [20.0, 14.0]);
     let plus = line(minus.clone(), [14.0, 8.0], [14.0, 20.0]);
-    // Four corners of a frame.
     let corners = [[8.0, 8.0], [20.0, 8.0], [20.0, 20.0], [8.0, 20.0]];
     let fit = corners.iter().fold(Shape::new(), |shape, &[x, y]| {
         let toward = |v: f32| if v < 14.0 { v + 4.0 } else { v - 4.0 };

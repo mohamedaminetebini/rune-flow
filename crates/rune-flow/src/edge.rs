@@ -159,7 +159,6 @@ fn dashes([a, b, c, d]: [[f32; 2]; 4], zoom: f32) -> Vec<[[f32; 2]; 2]> {
     let [on, off] = DASH.map(|v| v * zoom);
     let mut out = Vec::new();
     let (mut from, mut travelled) = (a, 0.0);
-    // Small enough steps that each is nearly straight.
     for step in 1..=200 {
         let to = point(step as f32 / 200.0);
         if travelled % (on + off) < on {
@@ -197,7 +196,6 @@ pub(crate) fn labels<S: 'static>(
 ) -> Vec<El> {
     let draw = |edge: &Edge| {
         let [a, b, c, d] = edge.curve(nodes)?;
-        // The curve's point halfway along its parameter.
         let middle = [0, 1].map(|i| (a[i] + 3.0 * b[i] + 3.0 * c[i] + d[i]) / 8.0);
         let [x, y] = viewport.to_screen(middle);
         let (id, change) = (edge.id.clone(), on_change.clone());
@@ -293,7 +291,6 @@ pub(crate) fn layer(
         .filter_map(|e| Some((on_screen(e.curve(nodes)?), e.selected, e.arrow, e.dashed)))
         .chain(nodes.iter().filter_map(pending).map(|c| (on_screen(c), false, true, false)))
         .collect();
-    // The selected edge draws over the others.
     curves.sort_by_key(|&(_, is_selected, _, _)| is_selected);
     canvas_with(move |_, _| {
         curves.iter().fold(Shape::new(), |shape, &(curve, is_selected, arrow, dashed)| {
@@ -306,7 +303,6 @@ pub(crate) fn layer(
                     .into_iter()
                     .fold(shape, |s, [a, b]| s.line(a, b, width, LineCap::Round, color))
             } else if (0..2).any(|i| [c1, c2, end].iter().all(|p| p[i] == start[i])) {
-                // A curve with no bend renders beaded; a line does not.
                 shape.line(start, end, width, LineCap::Round, color)
             } else {
                 let path = Path::new().move_to(start).cubic_to(c1, c2, end);
@@ -345,7 +341,6 @@ mod tests {
     fn an_arrowhead_points_along_the_end_of_the_curve() {
         let head = arrowhead([0.0, 50.0], [100.0, 50.0], 1.0);
         assert_eq!(head, [[100.0, 50.0], [91.0, 55.0], [91.0, 45.0]]);
-        // Arriving downward at a top side.
         let head = arrowhead([10.0, 0.0], [10.0, 40.0], 2.0);
         assert_eq!(head, [[10.0, 40.0], [0.0, 22.0], [20.0, 22.0]]);
     }

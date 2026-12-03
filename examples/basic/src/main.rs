@@ -22,7 +22,6 @@ impl Default for State {
                 Node::new("b", [580.0, 240.0], "Child B"),
                 Node::new("c", [370.0, 420.0], "Child C"),
             ],
-            // Children A and B share the dot on the right; C plugs into the bottom.
             edges: vec![
                 Edge::new("main-a", "main", "a").label("owns"),
                 Edge::new("main-b", "main", "b"),
@@ -50,14 +49,10 @@ fn node_content(node: &Node, theme: Theme) -> El {
 fn view(s: &State, _: &mut Cx<State>) -> El {
     let theme = s.theme;
     rune_flow::flow(&s.nodes, &s.edges, s.viewport)
-        // `dots`, `lines`, `cross`, `solid` or `custom`.
         .background(Background::dots())
-        // `Theme::dark()`, `Theme::light()` or your own colours.
         .theme(theme)
         .node_content(move |node| node_content(node, theme))
-        // Loops and several parents are allowed; `Rules::tree()` forbids both.
         .rules(Rules::default())
-        // Zoom and fit buttons.
         .controls()
         .minimap()
         .build(|s: &mut State, change| change.apply(&mut s.nodes, &mut s.edges, &mut s.viewport))
@@ -65,9 +60,7 @@ fn view(s: &State, _: &mut Cx<State>) -> El {
 
 fn main() {
     rune::run(AppSpec::<State> {
-        // Previews for `--scene`.
         scenes: &[
-            // A one-frame snapshot has no layout yet, so give the size the buttons need.
             ("controls", |s| s.viewport.size = [900.0, 600.0]),
             ("light", |s| s.theme = Theme::light()),
             ("selected", |s| {

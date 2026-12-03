@@ -23,7 +23,6 @@ impl Map {
             return None;
         };
         let room = |i: usize| (SIZE[i] - 2.0 * PADDING) / (max[i] - min[i]).max(1.0);
-        // Small enough that the rectangle for the view fits inside the map too.
         let view = |i: usize| 0.7 * SIZE[i] / (viewport.size[i] / viewport.zoom).max(1.0);
         let scale = room(0).min(room(1)).min(view(0)).min(view(1));
         let offset = [0, 1].map(|i| SIZE[i] / 2.0 - (min[i] + max[i]) / 2.0 * scale);
@@ -48,7 +47,6 @@ pub(crate) fn minimap<S: 'static>(
     let map = Map::new(nodes, viewport)?;
     let rect = |min: [f32; 2], max: [f32; 2]| {
         let (a, b) = (map.to_map(min), map.to_map(max));
-        // Kept inside the map, whatever is off its edge.
         let a = [0, 1].map(|i| a[i].clamp(0.0, SIZE[i]));
         let b = [0, 1].map(|i| b[i].clamp(0.0, SIZE[i]));
         [a[0], a[1], b[0] - a[0], b[1] - a[1]]
@@ -58,7 +56,6 @@ pub(crate) fn minimap<S: 'static>(
         let color = if n.selected { theme.selected } else { theme.edge };
         shape.rounded_rect(rect(n.position, max), 1.5, color)
     });
-    // The part of the flow on screen.
     let corner = |p: [f32; 2]| [0, 1].map(|i| (p[i] - viewport.offset[i]) / viewport.zoom);
     let [x, y, w, h] = rect(corner([0.0, 0.0]), corner(viewport.size));
     shape = shape.stroke_with(

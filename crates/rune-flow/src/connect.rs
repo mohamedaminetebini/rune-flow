@@ -32,7 +32,6 @@ impl Connection {
                 at[i] >= n.position[i] - REACH && at[i] <= n.position[i] + n.size[i] + REACH
             })
         };
-        // Later nodes draw on top.
         let target = nodes.iter().rev().find(inside)?;
         if target.id == source {
             return None;
